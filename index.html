@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Orinex | Advanced Intelligence</title>
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#050507">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+        
+        :root {
+            --bg-deep: #050507;
+            --accent-glow: 139, 92, 246;
+            --glass-bg: rgba(15, 15, 20, 0.85);
+        }
+
+        * { -webkit-tap-highlight-color: transparent; }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--bg-deep);
+            color: #ececed;
+            overflow: hidden;
+            height: 100dvh;
+        }
+
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .chat-container::-webkit-scrollbar { width: 4px; }
+        .chat-container::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 20px; }
+
+        .typing-dot {
+            width: 5px; height: 5px; background: rgb(var(--accent-glow));
+            border-radius: 50%; animation: pulse-wave 1.5s infinite ease-in-out;
+        }
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes pulse-wave {
+            0%, 100% { opacity: 0.3; transform: scale(0.8); }
+            50% { opacity: 1; transform: scale(1.2); }
+        }
+
+        .floating-orb {
+            position: absolute; width: 300px; height: 300px;
+            background: radial-gradient(circle, rgba(var(--accent-glow), 0.1) 0%, transparent 70%);
+            border-radius: 50%; pointer-events: none; z-index: 0;
+        }
+
+        .user-bubble {
+            background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+        }
+
+        .prose pre { background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 1rem; overflow-x: auto; border: 1px solid rgba(255,255,255,0.05); }
+
+        #sidebar { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        @media (max-width: 768px) { #sidebar.closed { transform: translateX(-100%); } }
+
+        .img-preview-container {
+            display: none;
+            position: absolute;
+            bottom: 100%;
+            left: 0;
+            padding: 10px;
+            background: var(--glass-bg);
+            border-radius: 1rem 1rem 0 0;
+            border: 1px solid rgba(255,255,255,0.1);
+            width: 100%;
+            z-index: 20;
+        }
+
+        .cooldown-active #send-btn {
+            background: #3f3f46 !important;
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        .cooldown-active #user-input {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
+        .status-pulse {
+            box-shadow: 0 0 12px rgba(var(--accent-glow), 0.4);
+        }
+    </style>
+</head>
+<body class="flex flex-col md:flex-row">
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="fixed inset-y-0 left-0 w-72 glass-panel flex flex-col z-50 border-r border-white/5 md:relative md:translate-x-0 closed">
+        <div class="p-8 hidden md:block">
+            <div class="flex items-center gap-3 mb-2">
+                <div class="w-12 h-12 bg-gradient-to-tr from-violet-600 to-fuchsia-500 rounded-2xl flex items-center justify-center shadow-2xl">
+                    <i class="fas fa-bolt text-white text-xl"></i>
+                </div>
+                <h1 class="text-2xl font-bold tracking-tight text-white">Orinex</h1>
+            </div>
+        </div>
+
+        <div class="flex-1 px-4 py-6 space-y-4">
+            <button onclick="location.reload()" class="w-full flex items-center gap-3 px-4 py-4 bg-white/5 hover:bg-white/10 rounded-2xl text-sm font-medium transition-all text-zinc-300">
+                <i class="fas fa-plus"></i> New Session
+            </button>
+            <button onclick="toggleModal('settings-modal'); toggleSidebar()" class="w-full flex items-center gap-3 px-4 py-4 hover:bg-white/5 rounded-2xl text-sm font-medium transition-all text-zinc-500">
+                <i class="fas fa-cog"></i> API Settings
+            </button>
+        </div>
+        <div class="p-4 border-t border-white/5">
+            <p class="text-[10px] text-zinc-600 uppercase tracking-widest text-center">Neural Core v2.7</p>
+        </div>
+    </aside>
+
+    <div id="sidebar-overlay" onclick="toggleSidebar()" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden"></div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="hidden fixed inset-0 bg-black/95 z-[100] items-center justify-center p-4 backdrop-blur-xl">
+        <div class="glass-panel p-8 rounded-[2rem] w-full max-w-md border border-white/10">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold text-white">Neural Configuration</h2>
+                <button onclick="toggleModal('settings-modal')" class="text-zinc-500"><i class="fas fa-times"></i></button>
+            </div>
+            <input type="password" id="api-key-input" placeholder="Paste Gemini API Key..." class="w-full bg-black/60 border border-white/10 rounded-xl px-5 py-4 mb-4 text-white focus:outline-none focus:border-violet-500">
+            <div class="text-[10px] text-zinc-500 mb-4 px-1">Tip: Use 1.5 Flash for highest stability on free tier.</div>
+            <button onclick="saveApiKey()" class="w-full bg-violet-600 hover:bg-violet-500 py-4 rounded-xl font-bold transition-all text-white">Connect Neural Link</button>
+        </div>
+    </div>
+
+    <!-- Main -->
+    <main id="main-content" class="flex-1 flex flex-col relative bg-[#050507] overflow-hidden">
+        <div class="floating-orb top-0 right-0"></div>
+
+        <header class="h-14 md:h-16 flex items-center justify-between px-6 z-10 border-b border-white/5 bg-black/20">
+            <div class="flex items-center gap-3">
+                <div id="status-indicator" class="w-2 h-2 rounded-full bg-zinc-700 transition-all duration-500"></div>
+                <span id="status-text" class="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">System Booting...</span>
+            </div>
+            <div id="quota-timer" class="hidden items-center gap-2 bg-amber-500/10 px-3 py-1.5 rounded-full border border-amber-500/20 text-amber-400 text-[10px] font-bold animate-pulse">
+                <i class="fas fa-shield-alt"></i> STABILIZING: <span id="timer-val">0</span>s
+            </div>
+        </header>
+
+        <div id="chat-container" class="flex-1 overflow-y-auto px-4 py-6 md:p-12 space-y-6 chat-container">
+            <div id="welcome-screen" class="h-full flex flex-col items-center justify-center text-center">
+                <div class="w-20 h-20 bg-violet-600/10 rounded-3xl flex items-center justify-center mb-6 border border-violet-600/20">
+                    <i class="fas fa-brain text-violet-500 text-3xl"></i>
+                </div>
+                <h2 class="text-3xl font-bold text-white mb-2">Orinex</h2>
+                <p class="text-zinc-500 text-sm">Designated for Charan. Core online.</p>
+            </div>
+        </div>
+
+        <!-- Input Area -->
+        <div class="p-4 md:p-6 bg-[#050507] relative z-20">
+            <div id="img-preview-area" class="img-preview-container max-w-4xl mx-auto">
+                <div class="relative inline-block">
+                    <img id="attached-img" src="" class="h-20 w-20 object-cover rounded-lg">
+                    <button onclick="clearAttachment()" class="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px]"><i class="fas fa-times"></i></button>
+                </div>
+            </div>
+
+            <div class="max-w-4xl mx-auto flex gap-3 items-end">
+                <input type="file" id="file-input" class="hidden" accept="image/*" onchange="handleFileSelect(event)">
+                <button onclick="document.getElementById('file-input').click()" class="w-14 h-14 glass-panel rounded-2xl flex items-center justify-center text-zinc-400 hover:text-white transition-all">
+                    <i class="fas fa-paperclip"></i>
+                </button>
+                
+                <div class="flex-1 glass-panel rounded-[1.5rem] flex items-center px-6 min-h-[56px]">
+                    <textarea id="user-input" placeholder="Command Orinex..." rows="1" class="w-full bg-transparent border-none outline-none py-4 text-zinc-100 text-base resize-none" oninput="autoResize(this)"></textarea>
+                </div>
+                
+                <button id="send-btn" onclick="sendMessage()" class="w-14 h-14 bg-violet-600 rounded-2xl flex items-center justify-center text-white shadow-lg hover:bg-violet-500 transition-all active:scale-90">
+                    <i class="fas fa-paper-plane"></i>
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let apiKey = localStorage.getItem('orinex_key') || "";
+        let activeModel = "gemini-1.5-flash"; 
+        let isWaiting = false;
+        let attachedImageData = null;
+        let pendingMessage = null; // Buffer for auto-recovery
+
+        async function fetchWithRetry(url, options, retries = 5, backoff = 1000) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    const data = await response.json();
+                    
+                    if (response.status === 429) {
+                        if (i === retries - 1) throw new Error("QUOTA_EXCEEDED");
+                        await new Promise(r => setTimeout(r, backoff * Math.pow(2, i)));
+                        continue;
+                    }
+                    
+                    if (!response.ok) throw new Error(data.error?.message || "API Error");
+                    return data;
+                } catch (err) {
+                    if (i === retries - 1) throw err;
+                    await new Promise(r => setTimeout(r, backoff * Math.pow(2, i)));
+                }
+            }
+        }
+
+        async function probeModels() {
+            if (!apiKey) return;
+            updateStatus(true, "Probing Nodes...");
+            try {
+                const data = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`).then(r => r.json());
+                // Always favor 1.5-flash for reliability when quota is tight
+                const best = data.models?.find(m => m.name.includes("1.5-flash")) || data.models?.[0];
+                if (best) activeModel = best.name.split('/').pop();
+                updateStatus(true, "Neural Link Active");
+            } catch (e) { updateStatus(false, "Offline"); }
+        }
+
+        function updateStatus(active, text) {
+            const indicator = document.getElementById('status-indicator');
+            const statusLabel = document.getElementById('status-text');
+            indicator.className = `w-2 h-2 rounded-full ${active ? 'bg-green-500 status-pulse' : 'bg-red-500'}`;
+            statusLabel.innerText = text || (active ? "Active" : "Offline");
+        }
+
+        async function sendMessage(recoveredText = null) {
+            const inputField = document.getElementById('user-input');
+            const text = recoveredText || inputField.value.trim();
+            
+            if ((!text && !attachedImageData) || isWaiting || !apiKey) return;
+
+            document.getElementById('welcome-screen').style.display = 'none';
+            if (!recoveredText) {
+                addUI(text, 'user', attachedImageData ? document.getElementById('attached-img').src : null);
+                inputField.value = '';
+                inputField.style.height = 'auto';
+            }
+            
+            const loadingId = addLoading();
+            const currentImg = attachedImageData;
+            clearAttachment();
+
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${apiKey}`;
+                const payload = {
+                    contents: [{ parts: [{ text: text || "Process context" }] }],
+                    systemInstruction: { parts: [{ text: "You are Orinex, an elite AI created by Charan. Your intelligence is vast and your tone is sophisticated but helpful. Never break character." }] }
+                };
+                if (currentImg) payload.contents[0].parts.push({ inlineData: { mimeType: "image/png", data: currentImg } });
+
+                const data = await fetchWithRetry(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                removeLoading(loadingId);
+                if (data.candidates && data.candidates[0].content) {
+                    addUI(data.candidates[0].content.parts[0].text, 'ai');
+                    pendingMessage = null; // Clear buffer on success
+                } else {
+                    throw new Error("Neural link returned empty data.");
+                }
+            } catch (e) {
+                removeLoading(loadingId);
+                if (e.message === "QUOTA_EXCEEDED" || e.message.includes("quota")) {
+                    pendingMessage = text; // Save to buffer
+                    addUI("### SYSTEM OVERLOAD\nFree-tier quota limit reached. I have buffered your request and will auto-retry once the system stabilizes in 60s.", 'ai');
+                    startCooldown(60);
+                } else {
+                    addUI(`**Transmission Error:** ${e.message}`, 'ai');
+                }
+            }
+        }
+
+        function startCooldown(seconds) {
+            isWaiting = true;
+            document.body.classList.add('cooldown-active');
+            const timerBox = document.getElementById('quota-timer');
+            const timerVal = document.getElementById('timer-val');
+            timerBox.classList.remove('hidden');
+            timerBox.classList.add('flex');
+            updateStatus(true, "Cooldown In Progress");
+            
+            let remaining = seconds;
+            timerVal.innerText = remaining;
+
+            const interval = setInterval(() => {
+                remaining--;
+                timerVal.innerText = remaining;
+                if (remaining <= 0) {
+                    clearInterval(interval);
+                    isWaiting = false;
+                    document.body.classList.remove('cooldown-active');
+                    timerBox.classList.add('hidden');
+                    updateStatus(true, "Link Restored");
+                    
+                    // Auto-recovery: If there was a pending message, try sending it again
+                    if (pendingMessage) {
+                        addUI("*Re-initiating buffered command...*", 'ai');
+                        sendMessage(pendingMessage);
+                    }
+                }
+            }, 1000);
+        }
+
+        function addUI(text, role, imgSrc) {
+            const div = document.createElement('div');
+            div.className = `flex gap-4 ${role === 'user' ? 'flex-row-reverse' : ''} animate-in fade-in slide-in-from-bottom-2 duration-500`;
+            div.innerHTML = `
+                <div class="w-10 h-10 rounded-xl ${role === 'ai' ? 'bg-violet-600 shadow-lg shadow-violet-600/30' : 'bg-zinc-800'} flex items-center justify-center shrink-0">
+                    <i class="fas ${role === 'ai' ? 'fa-bolt' : 'fa-user'} text-white"></i>
+                </div>
+                <div class="max-w-[85%] ${role === 'user' ? 'user-bubble text-white shadow-xl shadow-violet-900/10' : 'bg-zinc-900 border border-white/5 text-zinc-300'} px-5 py-3 rounded-2xl prose prose-invert prose-sm">
+                    ${imgSrc ? `<img src="${imgSrc}" class="mb-3 rounded-xl max-h-64 w-auto border border-white/10">` : ''}
+                    ${marked.parse(text || "")}
+                </div>
+            `;
+            const container = document.getElementById('chat-container');
+            container.appendChild(div);
+            container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+        }
+
+        function addLoading() {
+            const id = 'l-' + Date.now();
+            const div = document.createElement('div');
+            div.id = id;
+            div.className = "flex gap-4 items-center animate-pulse";
+            div.innerHTML = `<div class="w-10 h-10 rounded-xl bg-violet-600 flex items-center justify-center"><i class="fas fa-brain text-white"></i></div>
+                             <div class="flex gap-2"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>`;
+            document.getElementById('chat-container').appendChild(div);
+            document.getElementById('chat-container').scrollTo({ top: 99999, behavior: 'smooth' });
+            return id;
+        }
+
+        function removeLoading(id) { document.getElementById(id)?.remove(); }
+        function toggleModal(id) { document.getElementById(id).classList.toggle('hidden'); }
+        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('closed'); document.getElementById('sidebar-overlay').classList.toggle('hidden'); }
+
+        function saveApiKey() {
+            const val = document.getElementById('api-key-input').value.trim();
+            if (val) {
+                apiKey = val;
+                localStorage.setItem('orinex_key', apiKey);
+                probeModels();
+                toggleModal('settings-modal');
+            }
+        }
+
+        function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                attachedImageData = ev.target.result.split(',')[1];
+                document.getElementById('attached-img').src = ev.target.result;
+                document.getElementById('img-preview-area').style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearAttachment() {
+            attachedImageData = null;
+            document.getElementById('img-preview-area').style.display = 'none';
+            document.getElementById('file-input').value = '';
+        }
+
+        function autoResize(t) {
+            t.style.height = 'auto';
+            t.style.height = Math.min(t.scrollHeight, 180) + 'px';
+        }
+
+        document.getElementById('user-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 768) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        window.onload = () => {
+            if (apiKey) {
+                probeModels();
+            } else {
+                toggleModal('settings-modal');
+            }
+        };
+    </script>
+</body>
+</html>
